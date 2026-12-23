@@ -1,10 +1,10 @@
 # Ukrainian (uk) catalog. Columns separated by TAB: context <TAB> source <TAB> translation
 # Empty context is a plain UI string. Escapes: \n, \t, \\; preserve placeholders and trailing ….
-# Original clean-room translations from the meaning of FilmKoja's English menu labels,
+# Original clean-room translations from the meaning of Koja Video's English menu labels,
 # using Ukrainian video-editing vocabulary. No proprietary localization resources were used.
 # Core menu coverage; other interface strings fall back to English.
 
-	About FilmKoja	Про FilmKoja
+	About Koja Video	Про Koja Video
 	Add Audio Submix Track	Додати доріжку підміксу аудіо
 	Add Caption at Playhead	Додати субтитр у позиції курсора відтворення
 	Add Chapter Marker…	Додати маркер розділу…
@@ -126,9 +126,9 @@
 	File	Файл
 	File…	Файл…
 	Fill frame	Заповнити кадр
-	FilmKoja Help…	Довідка FilmKoja…
-	FilmKoja on GitHub	FilmKoja на GitHub
-	FilmKoja on kojalytics.com	FilmKoja на kojalytics.com
+	Koja Video Help…	Довідка Koja Video…
+	Koja Video on GitHub	Koja Video на GitHub
+	Koja Video on kojalytics.com	Koja Video на kojalytics.com
 	Find Next	Знайти далі
 	Find…	Знайти…
 	Fit	Умістити
@@ -299,7 +299,7 @@
 	Select Previous Graphic	Вибрати попередній графічний елемент
 	Select Previous Layer	Вибрати попередній шар
 	Selection Follows Playhead	Виділення слідує за курсором відтворення
-	Selection as FilmKoja Project…	Виділення як проєкт FilmKoja…
+	Selection as Koja Video Project…	Виділення як проєкт Koja Video…
 	Selection…	Виділення…
 	Send Backward	Перемістити назад
 	Send to Back	На задній план
@@ -360,3 +360,4 @@
 	Zoom to Sequence	Умістити секвенцію
 	Project Notes	Нотатки проєкту
 
+	A clean-room, pure-Rust non-linear video editor, published by Kojalytics.	A clean-room, pure-Rust non-linear video editor, published by Kojalytics.

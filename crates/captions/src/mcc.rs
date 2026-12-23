@@ -531,7 +531,7 @@ pub fn write_with(doc: &Document, drop_frame: bool, cea608: bool, cea708: bool) 
     let dtv = if cea708 { schedule_708(doc) } else { BTreeMap::new() };
     let mut out = String::from("File Format=MacCaption_MCC V1.0\n\n");
     out.push_str("///////////////////////////////////////////////////////////////////////////////////\n");
-    out.push_str("// Closed captions written by FilmKoja: SMPTE ST 334-2 caption distribution packets\n");
+    out.push_str("// Closed captions written by Koja Video: SMPTE ST 334-2 caption distribution packets\n");
     out.push_str("// carrying CEA-608 field 1 and CEA-708 service 1 data, one packet per frame.\n");
     out.push_str("///////////////////////////////////////////////////////////////////////////////////\n\n");
     let n = doc.cues.len() as u64;

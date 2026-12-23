@@ -4,7 +4,7 @@
 # German video-editing vocabulary. No proprietary localisation resource, string table or product UI
 # was consulted or copied; add entries the same way. Like the German catalogs of the other Craft
 # apps, text addresses the user informally ("du") and commands use the infinitive ("Projekt
-# öffnen…"). Product, format and feature names (FilmKoja, Kojalytics, Lumetri, Essential Graphics,
+# öffnen…"). Product, format and feature names (Koja Video, Kojalytics, Lumetri, Essential Graphics,
 # EDL, AAF…) keep their spelling. This catalog covers every menu, including the native macOS
 # app menu; anything else is shown in English.
 #
@@ -14,7 +14,7 @@
 # menu) = Voreinstellungen. "Timeline" is not translated.
 
 	AAF…	AAF…
-	About FilmKoja	Über FilmKoja
+	About Koja Video	Über Koja Video
 	Add Audio Submix Track	Audio-Submix-Spur hinzufügen
 	Add Caption at Playhead	Untertitel an Abspielposition hinzufügen
 	Add Chapter Marker…	Kapitelmarker hinzufügen…
@@ -144,9 +144,9 @@
 	File	Datei
 	File…	Datei…
 	Fill frame	Bild füllen
-	FilmKoja Help…	FilmKoja-Hilfe…
-	FilmKoja on GitHub	FilmKoja auf GitHub
-	FilmKoja on kojalytics.com	FilmKoja auf kojalytics.com
+	Koja Video Help…	Koja Video-Hilfe…
+	Koja Video on GitHub	Koja Video auf GitHub
+	Koja Video on kojalytics.com	Koja Video auf kojalytics.com
 	Final Cut Pro XML…	Final Cut Pro XML…
 	Find Next	Weitersuchen
 	Find…	Suchen…
@@ -180,7 +180,7 @@
 	Guide Templates	Hilfslinienvorlagen
 	Help	Hilfe
 	Hide All Caption Tracks	Alle Untertitelspuren ausblenden
-	Hide FilmKoja	FilmKoja ausblenden
+	Hide Koja Video	Koja Video ausblenden
 	Hide Others	Andere ausblenden
 	High Quality Playback	Wiedergabe in hoher Qualität
 	History	Verlauf
@@ -273,7 +273,7 @@
 	Properties	Eigenschaften
 	Proxy	Proxy
 	Purple	Lila
-	Quit FilmKoja	FilmKoja beenden
+	Quit Koja Video	Koja Video beenden
 	Reconnect Full Resolution Media…	Medien in voller Auflösung neu verknüpfen…
 	Recover Unsaved Changes…	Nicht gespeicherte Änderungen wiederherstellen…
 	Rectangle	Rechteck
@@ -330,7 +330,7 @@
 	Select Previous Graphic	Vorherige Grafik auswählen
 	Select Previous Layer	Vorherige Ebene auswählen
 	Selection Follows Playhead	Auswahl folgt Abspielposition
-	Selection as FilmKoja Project…	Auswahl als FilmKoja-Projekt…
+	Selection as Koja Video Project…	Auswahl als Koja Video-Projekt…
 	Selection…	Auswahl…
 	Send Backward	Schrittweise nach hinten
 	Send to Back	In den Hintergrund
@@ -391,3 +391,4 @@
 	Zoom to Sequence	Auf Sequenz zoomen
 	Project Notes	Projektnotizen
 
+	A clean-room, pure-Rust non-linear video editor, published by Kojalytics.	A clean-room, pure-Rust non-linear video editor, published by Kojalytics.

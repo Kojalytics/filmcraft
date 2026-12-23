@@ -127,7 +127,7 @@ pub const COMMANDS: &[UiCommand] = &[
     uic!("textPanel.rippleDelete", "Ripple Delete", [], None),
     uic!("textPanel.showProgramTranscript", "Show Program Transcript", [], None),
     uic!("graphics.beginTextEditing", "Begin Text Editing for a Graphic Layer", [], Some("Cmd+Alt+'")),
-    uic!("app.quit", "Quit FilmKoja", [], Some("Cmd+Q")),
+    uic!("app.quit", "Quit Koja Video", [], Some("Cmd+Q")),
 ];
 
 const HEIGHT_STEP: f32 = 12.0;

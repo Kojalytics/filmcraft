@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  FilmKoja MSI (WiX Toolset v5: `dotnet tool install -g wix`). Built by package.ps1:
+  Koja Video MSI (WiX Toolset v5: `dotnet tool install -g wix`). Built by package.ps1:
 
     wix build filmcraft.wxs -arch x64 -d Version=1.2.3 -d BinDir=... -d IconPath=... -o out.msi
 
@@ -8,18 +8,18 @@
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package
-      Name="FilmKoja"
+      Name="Koja Video"
       Manufacturer="Kojalytics"
       Version="$(var.Version)"
       UpgradeCode="6B022199-283B-5E34-878C-45F6074BF8BE"
       Scope="perMachine"
       Compressed="yes"
       Language="1033">
-    <SummaryInformation Description="FilmKoja video editor" Manufacturer="Kojalytics" />
+    <SummaryInformation Description="Koja Video video editor" Manufacturer="Kojalytics" />
     <!-- Same-version upgrades let successive pre-releases of one X.Y.Z replace each other
          (MSI versions are numeric, so 1.2.3-rc.1 and 1.2.3-rc.2 are both 1.2.3). -->
     <MajorUpgrade AllowSameVersionUpgrades="yes"
-        DowngradeErrorMessage="A newer version of FilmKoja is already installed." />
+        DowngradeErrorMessage="A newer version of Koja Video is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
     <Icon Id="FilmcraftIcon.ico" SourceFile="$(var.IconPath)" />
@@ -33,7 +33,7 @@
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
-    <Feature Id="Main" Title="FilmKoja" Level="1">
+    <Feature Id="Main" Title="Koja Video" Level="1">
       <ComponentGroupRef Id="FilmcraftFiles" />
     </Feature>
   </Package>
@@ -42,8 +42,8 @@
     <ComponentGroup Id="FilmcraftFiles" Directory="INSTALLFOLDER">
       <Component Id="FilmcraftApp" Guid="D7C95306-04BC-5538-BEDE-85D390C25A73">
         <File Id="FilmcraftExe" Source="$(var.BinDir)\filmcraft.exe" KeyPath="yes">
-          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="FilmKoja"
-              Description="FilmKoja video editor" WorkingDirectory="INSTALLFOLDER" Advertise="yes"
+          <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Koja Video"
+              Description="Koja Video video editor" WorkingDirectory="INSTALLFOLDER" Advertise="yes"
               Icon="FilmcraftIcon.ico" IconIndex="0" />
         </File>
 

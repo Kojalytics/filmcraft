@@ -7,9 +7,9 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>FilmKoja</string>
+  <string>Koja Video</string>
   <key>CFBundleName</key>
-  <string>FilmKoja</string>
+  <string>Koja Video</string>
   <key>CFBundleExecutable</key>
   <string>FilmKoja</string>
   <key>CFBundleIdentifier</key>
@@ -45,17 +45,17 @@
   <!-- Voice-over recording (timeline track header ▸ Voice-over Record) reads the microphone.
        Without this string macOS never asks and the app gets no input. -->
   <key>NSMicrophoneUsageDescription</key>
-  <string>FilmKoja uses the microphone to record voice-over onto the timeline.</string>
+  <string>Koja Video uses the microphone to record voice-over onto the timeline.</string>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © the FilmKoja authors. MIT OR Apache-2.0.</string>
+  <string>Copyright © the Koja Video authors. MIT OR Apache-2.0.</string>
 
   <!-- Finder opens a project by this claim. The exported type alone is not enough:
-       without it Launch Services reports that FilmKoja cannot open a FilmKoja Project (#1229). -->
+       without it Launch Services reports that Koja Video cannot open a Koja Video Project (#1229). -->
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
       <key>CFBundleTypeName</key>
-      <string>FilmKoja Project</string>
+      <string>Koja Video Project</string>
       <key>CFBundleTypeRole</key>
       <string>Editor</string>
       <key>LSHandlerRank</key>
@@ -74,14 +74,14 @@
       <key>UTTypeIdentifier</key>
       <string>com.kojalytics.filmcraft.project</string>
       <key>UTTypeDescription</key>
-      <string>FilmKoja Project</string>
+      <string>Koja Video Project</string>
       <key>UTTypeConformsTo</key>
       <array>
         <string>public.data</string>
         <string>public.json</string>
       </array>
       <key>UTTypeIconFile</key>
-      <string>FilmKoja</string>
+      <string>Koja Video</string>
       <key>UTTypeTagSpecification</key>
       <dict>
         <key>public.filename-extension</key>

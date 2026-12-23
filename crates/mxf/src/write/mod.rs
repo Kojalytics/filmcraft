@@ -338,8 +338,8 @@ impl WriterConfig {
             timecode: None,
             ids,
             first_track_id: 2,
-            company: "FilmKoja".into(),
-            product: "FilmKoja".into(),
+            company: "Koja Video".into(),
+            product: "Koja Video".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             modified: Timestamp::default(),
         }
