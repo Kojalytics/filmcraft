@@ -155,10 +155,10 @@ impl R<'_> {
         let rate = FrameRate::new(pic_rate.0, pic_rate.1);
         let tags = tagged_values(c, pid::MOB_USER_COMMENTS);
         let tag = |n: &str| tags.iter().find(|(k, _)| k == n).map(|(_, v)| v.clone());
-        let (mut width, mut height) = tag("FilmKoja Frame Size")
+        let (mut width, mut height) = tag("Koja Video Frame Size")
             .and_then(|s| s.split_once('x').and_then(|(a, b)| Some((a.trim().parse().ok()?, b.trim().parse().ok()?))))
             .unwrap_or((0, 0));
-        let mut sample_rate = tag("FilmKoja Audio Sample Rate").and_then(|s| s.parse().ok()).unwrap_or(0u32);
+        let mut sample_rate = tag("Koja Video Audio Sample Rate").and_then(|s| s.parse().ok()).unwrap_or(0u32);
         let mut comp =
             Composition { name, rate, sample_rate: 48_000, width: 1920, height: 1080, start_tc: 0, drop: false, tracks: Vec::new(), markers: Vec::new() };
         let (mut nv, mut na) = (0, 0);

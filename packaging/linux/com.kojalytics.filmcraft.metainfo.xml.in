@@ -5,14 +5,14 @@
   <id>com.kojalytics.filmcraft</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
-  <name>FilmKoja</name>
+  <name>Koja Video</name>
   <summary>Edit video, color and sound</summary>
   <developer id="com.kojalytics">
     <name>Learning Machines LLC</name>
   </developer>
   <description>
     <p>
-      FilmKoja is a video editor. Edit video, color and sound
+      Koja Video is a video editor. Edit video, color and sound
     </p>
   </description>
   <launchable type="desktop-id">com.kojalytics.filmcraft.desktop</launchable>

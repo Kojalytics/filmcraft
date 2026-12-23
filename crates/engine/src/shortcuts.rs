@@ -56,7 +56,7 @@ pub const PANELS: &[&str] = &[
     "Lumetri Color",
 ];
 
-pub const DEFAULT_PRESET: &str = "FilmKoja Default";
+pub const DEFAULT_PRESET: &str = "Koja Video Default";
 pub const PREMIERE_PRESET: &str = "Premiere Pro Compatible";
 pub const FCP_PRESET: &str = "Final Cut Pro Compatible";
 pub const AVID_PRESET: &str = "Avid Media Composer Compatible";
@@ -672,7 +672,10 @@ impl Shortcuts {
         let Some(path) = self.presets_dir().map(|d| d.join(ACTIVE_FILE)) else { return };
         let Ok(bytes) = std::fs::read(&path) else { return };
         match serde_json::from_slice::<PresetFile>(&bytes) {
-            Ok(f) => {
+            Ok(mut f) => {
+                if f.name == "FilmKoja Default" {
+                    f.name = DEFAULT_PRESET.into();
+                }
                 self.preset = f.name.clone();
                 if !f.modified
                     && let Some(b) = self.builtin(&f.name)
@@ -1075,7 +1078,7 @@ fn read_file(path: &Path) -> std::result::Result<PresetFile, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let f: PresetFile = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     if f.format != FILE_FORMAT {
-        return Err(format!("{}: not a FilmKoja keyboard shortcuts file", path.display()));
+        return Err(format!("{}: not a Koja Video keyboard shortcuts file", path.display()));
     }
     Ok(f)
 }

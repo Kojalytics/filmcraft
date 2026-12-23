@@ -1131,6 +1131,7 @@ pub(crate) fn bounded_time_range(start: Tick, duration: Tick) -> bool {
 /// Project-level settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectSettings {
+    #[serde(deserialize_with = "renderer_name")]
     pub renderer: String,
     pub video_display: filmcraft_time::TimeDisplay,
     pub audio_display_samples: bool,
@@ -1156,6 +1157,10 @@ pub struct ProjectSettings {
     pub scratch: ScratchDisks,
 }
 
+/// The renderer's name; projects saved while the app was named FilmKoja say so in it.
+fn renderer_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    String::deserialize(d).map(|name| name.replace("FilmKoja", "Koja Video"))
+}
 fn title_safe_default() -> (f64, f64) {
     (20.0, 20.0)
 }
@@ -1210,7 +1215,7 @@ pub enum IngestAction {
 impl Default for ProjectSettings {
     fn default() -> Self {
         Self {
-            renderer: "FilmKoja GPU Acceleration (wgpu)".into(),
+            renderer: "Koja Video GPU Acceleration (wgpu)".into(),
             video_display: filmcraft_time::TimeDisplay::Timecode,
             audio_display_samples: true,
             default_still_duration: Tick(5 * TICKS_PER_SECOND),

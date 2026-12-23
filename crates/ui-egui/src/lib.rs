@@ -270,7 +270,7 @@ pub(crate) const EXPORT_SAVE_DIALOGS: [(&str, &str, &str); 7] = [
     ("file.exportFcpxml", "FCPXML", "fcpxml"),
     ("file.exportOtio", "OpenTimelineIO", "otio"),
     ("file.exportAle", "Avid Log Exchange", "ale"),
-    ("file.exportSelectionProject", "FilmKoja Project", "fcproj"),
+    ("file.exportSelectionProject", "Koja Video Project", "fcproj"),
 ];
 
 pub struct FilmcraftApp {
@@ -1935,8 +1935,8 @@ impl FilmcraftApp {
     fn error_window(&mut self, ctx: &egui::Context) {
         let Some(msg) = self.ui_error.clone() else { return };
         let mut close = false;
-        egui::Window::new(tl!("FilmKoja hit an error"))
-            .id(egui::Id::new("FilmKoja hit an error"))
+        egui::Window::new(tl!("Koja Video hit an error"))
+            .id(egui::Id::new("Koja Video hit an error"))
             .collapsible(false)
             .resizable(false)
             .pivot(egui::Align2::CENTER_CENTER)

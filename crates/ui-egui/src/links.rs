@@ -10,7 +10,7 @@ pub const APP_PAGE: &str = "https://www.kojalytics.com/koja-apps";
 
 /// (command id, label, url) for every link, in menu order.
 pub const ALL: [(&str, &str, &str); 2] =
-    [("help.website", "Kojalytics Website", WEBSITE), ("help.appPage", "FilmKoja on kojalytics.com", APP_PAGE)];
+    [("help.website", "Kojalytics Website", WEBSITE), ("help.appPage", "Koja Video on kojalytics.com", APP_PAGE)];
 
 /// A link the web browser couldn't open (`ui.failedLink`): the address and the reason.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -34,7 +34,7 @@ pub fn menu_hint(command: &str) -> Option<String> {
         match command {
             "help.revealLogFiles" => tl!("Saves this session's log and shows it in your file manager."),
             "help.systemCompatibilityReport" => tl!("Shows a report on this computer."),
-            "app.about" => tl!("Shows the version, community links and credits in a FilmKoja window."),
+            "app.about" => tl!("Shows the version, community links and credits in a Koja Video window."),
             _ => return None,
         }
         .to_string(),
