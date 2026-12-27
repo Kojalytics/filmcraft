@@ -109,6 +109,9 @@ struct Shared {
     /// frames: compositing, CPU effects. Frames cannot be ready sooner than this after they are
     /// started, and the workers can finish at most `workers / cost` of them per second.
     render_cost: Mutex<f64>,
+    /// The same for sequence frames at scale 1 (cost / scale²), whatever scale they were rendered at:
+    /// see [`realtime_scale`].
+    render_cost_full: Mutex<f64>,
     workers: usize,
     /// Always-on counters for `perf.stats`.
     stats: Mutex<FrameStats>,
@@ -391,6 +394,19 @@ pub fn playback_plan(render_cost: f64, fps: f64, workers: usize) -> (i64, i64) {
     (frames_per_job.ceil() as i64, load.ceil() as i64)
 }
 
+/// The largest preview scale up to `scale` whose frames leave the browser's single thread half of
+/// real time for everything else (decoding, sound, the interface), given the cost (s) of a frame at
+/// scale 1. A picture that is a little softer while it moves beats one that stands still; a paused
+/// picture is not affected.
+pub fn realtime_scale(cost_full: f64, scale: f32, fps: f64) -> f32 {
+    const SMALLEST: f32 = 0.1875;
+    let fits = |s: f32| cost_full * f64::from(s) * f64::from(s) * fps <= 0.5;
+    if scale <= SMALLEST || fits(scale) {
+        return scale;
+    }
+    [0.75, 0.5, 0.375, 0.25].into_iter().find(|s| *s < scale && fits(*s)).unwrap_or(SMALLEST)
+}
+
 impl FrameServer {
     /// Settings ▸ Memory ▸ frame cache budget (bytes); evicts down to it right away.
     pub fn set_cache_budget(&self, bytes: usize) {
@@ -420,6 +436,7 @@ impl FrameServer {
             profiling: AtomicBool::new(false),
             records: Mutex::new(Vec::new()),
             render_cost: Mutex::new(0.0),
+            render_cost_full: Mutex::new(0.0),
             workers: workers.max(1),
             stats: Mutex::new(FrameStats::default()),
         });
@@ -440,6 +457,10 @@ impl FrameServer {
 
     /// The default number of frame workers for this machine.
     pub fn default_workers() -> usize {
+        // the browser build renders on the UI thread, one frame at a time
+        if cfg!(target_arch = "wasm32") {
+            return 1;
+        }
         std::thread::available_parallelism().map(|n| n.get().clamp(2, 6)).unwrap_or(3)
     }
 
@@ -611,6 +632,11 @@ impl FrameServer {
     /// The current per-frame render cost estimate (s), see [`playback_plan`].
     pub fn render_cost(&self) -> f64 {
         *self.shared.render_cost.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The scale to play at, see [`realtime_scale`].
+    pub fn realtime_scale(&self, scale: f32, fps: f64) -> f32 {
+        realtime_scale(*self.shared.render_cost_full.lock().unwrap_or_else(|e| e.into_inner()), scale, fps)
     }
 
     /// Drop queued jobs that fail `keep` (e.g. stale revisions or frames far from the playhead).
@@ -851,6 +877,12 @@ fn run_job(sh: &Shared, job: &Job, pool: &Arc<MediaPool>, services: &Arc<dyn Ser
     });
     let cancelled = job.cancel.load(Ordering::Relaxed);
     sh.in_flight.lock().unwrap_or_else(|e| e.into_inner()).retain(|(k, c, _)| !(*k == job.key && Arc::ptr_eq(c, &job.cancel)));
+    if !cancelled && !loading && matches!(job.key.target, Target::Sequence(_) | Target::SequencePlan(_)) {
+        let cost = started.elapsed().saturating_sub(SOURCE_TIME.with(|s| s.get()).0).as_secs_f64();
+        let full = cost / f64::from(job.scale * job.scale).max(1e-4);
+        let mut c = sh.render_cost_full.lock().unwrap_or_else(|e| e.into_inner());
+        *c = if *c == 0.0 { full } else { *c * 0.8 + full * 0.2 };
+    }
     if job.prefetch {
         // Work beyond fetching source frames (decoding is sequential per source and is
         // not saved by skipping frames, so it is left out of the estimate). A cancelled job
@@ -975,7 +1007,7 @@ fn render_job(job: &Job, pool: &Arc<MediaPool>, services: &Arc<dyn Services>, pr
 
 #[cfg(test)]
 mod tests {
-    use super::{PlaybackMeter, Target, background_work, playback_plan};
+    use super::{PlaybackMeter, Target, background_work, playback_plan, realtime_scale};
     use filmcraft_project::ItemId;
 
     #[test]
@@ -1009,6 +1041,18 @@ mod tests {
         // 0.5 s of effects per frame at 24 fps on 6 workers: 12 frames pass while one renders,
         // so start 12 ahead, and every 3rd frame is what 6 workers can finish
         assert_eq!(playback_plan(0.5, 24.0, 6), (12, 3));
+    }
+
+    #[test]
+    fn realtime_scale_lowers_the_preview_only_when_frames_take_too_long() {
+        assert_eq!(realtime_scale(0.0, 0.5, 24.0), 0.5);
+        // 11 ms at 1/2: a quarter of real time
+        assert_eq!(realtime_scale(0.044, 0.5, 24.0), 0.5);
+        // 50 ms at 1/2 is slower than real time: 12.5 ms at 1/4 is not
+        assert_eq!(realtime_scale(0.2, 0.5, 24.0), 0.25);
+        // never unrecognisably small, and never larger than asked for
+        assert_eq!(realtime_scale(10.0, 0.5, 24.0), 0.1875);
+        assert_eq!(realtime_scale(10.0, 0.125, 24.0), 0.125);
     }
 
     #[test]

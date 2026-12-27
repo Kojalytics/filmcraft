@@ -240,6 +240,9 @@ pub struct Playback {
     /// s; negative = not yet stamped), and whether the Program monitor has them ready.
     pub preroll: Option<f64>,
     pub preroll_ready: bool,
+    /// Browser build: the scale this play was lowered to because frames took too long
+    /// ([`frames::realtime_scale`]). It never goes up again before the next play.
+    pub lowered_scale: Option<f32>,
     /// The window was hidden (occluded/minimized) since the monitor last refreshed.
     pub hidden: bool,
     /// Forward playback stops here (Play In to Out, Play from Playhead to Out Point).
@@ -954,6 +957,7 @@ impl FilmcraftApp {
         // A loop restart keeps counting into the same meter.
         if !self.playback.playing || self.playback.speed != speed {
             self.playback.meter.start(speed);
+            self.playback.lowered_scale = None;
         }
         self.playback.playing = true;
         self.playback.speed = speed;
