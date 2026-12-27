@@ -91,10 +91,10 @@ switches that source to our decoder.
 
 ### Audio
 
-`audio::Handle` implements `AudioOut`. The UI thread mixes the sequence 250 ms ahead in 2048-frame
+`audio::Handle` implements `AudioOut`. The UI thread mixes the sequence 500 ms ahead in 2048-frame
 blocks and posts them to the worklet (`web/audio-worklet.js`), which counts the frames it really
 played and reports them with its `currentTime`. `played_frames` extrapolates from the last report
-on the audio context's clock, never past what was queued — so the audio clock is the playback
+on the audio context's clock, less the output latency the browser reports, never past what was queued — so the audio clock is the playback
 master as on the desktop, and a starved worklet holds the playhead. Browsers start audio suspended
 until the first click or key press; until then playback runs on the wall clock.
 

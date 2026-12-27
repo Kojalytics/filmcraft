@@ -16,7 +16,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 /// Seconds of audio kept queued ahead of the worklet.
-const AHEAD_S: f64 = 0.25;
+const AHEAD_S: f64 = 0.5;
 /// Frames per posted block.
 const BLOCK: usize = 2048;
 
@@ -31,6 +31,11 @@ struct State {
     played: u64,
     played_at: f64,
     reported: bool,
+    /// Seconds between the worklet and the listener's ear (speakers a few ms, Bluetooth 0.1–0.3 s),
+    /// smoothed because browsers report it with jitter.
+    latency: Option<f64>,
+    /// Highest position returned by `played_frames` since `start` (the clock never runs back).
+    heard: u64,
 }
 
 /// Shared handle: one is the app's [`AudioOut`], one is pumped by the host every frame.
@@ -52,6 +57,8 @@ impl Handle {
             played: 0,
             played_at: 0.0,
             reported: false,
+            latency: None,
+            heard: 0,
         })));
         let weak = Rc::downgrade(&h.0);
         wasm_bindgen_futures::spawn_local(async move {
@@ -128,6 +135,13 @@ impl Handle {
         (s.played + ahead).min(s.queued)
     }
 
+    /// Follow the output latency the browser reports (0 where it does not report one).
+    fn track_latency(s: &mut State) {
+        let num = |k: &str| js_sys::Reflect::get(&s.ctx, &k.into()).ok().and_then(|v| v.as_f64()).filter(|v| v.is_finite() && *v > 0.0);
+        let now = num("outputLatency").or_else(|| num("baseLatency")).unwrap_or(0.0).min(0.6);
+        s.latency = Some(s.latency.map_or(now, |l| l + (now - l) * 0.05));
+    }
+
     /// Mix and post audio until [`AHEAD_S`] is queued (called every frame).
     pub fn pump(&self) {
         let mut s = self.0.borrow_mut();
@@ -135,6 +149,7 @@ impl Handle {
         if s.fill.is_none() {
             return;
         }
+        Self::track_latency(&mut s);
         let target = (AHEAD_S * s.ctx.sample_rate() as f64) as u64;
         let mut guard = 0;
         while s.queued.saturating_sub(Self::estimate(&s)) < target && guard < 16 {
@@ -158,6 +173,8 @@ impl Handle {
         s.queued = 0;
         s.played = 0;
         s.reported = false;
+        s.latency = None;
+        s.heard = 0;
         if let Some(node) = &s.node {
             let msg = js_sys::Object::new();
             let _ = js_sys::Reflect::set(&msg, &"type".into(), &"reset".into());
@@ -176,8 +193,16 @@ impl AudioOut for Handle {
             }
             if s.ctx.state() != web_sys::AudioContextState::Running {
                 let _ = s.ctx.resume();
-                // without a user gesture the context stays suspended: use the wall clock
-                return Err("audio context suspended (no user gesture yet)".into());
+                // Without a user gesture the context stays suspended: use the wall clock. After one
+                // it is only still starting (the first click may be the play button itself): the
+                // clock holds until it runs.
+                let active = web_sys::window()
+                    .and_then(|w| js_sys::Reflect::get(&w.navigator(), &"userActivation".into()).ok())
+                    .and_then(|a| js_sys::Reflect::get(&a, &"hasBeenActive".into()).ok())
+                    .is_some_and(|v| v.is_truthy());
+                if !active {
+                    return Err("audio context suspended (no user gesture yet)".into());
+                }
             }
             Self::reset(&mut s);
             s.fill = Some(fill);
@@ -197,7 +222,11 @@ impl AudioOut for Handle {
     }
 
     fn played_frames(&self) -> Option<u64> {
-        let s = self.0.borrow();
-        s.fill.as_ref().map(|_| Self::estimate(&s))
+        let mut s = self.0.borrow_mut();
+        s.fill.as_ref()?;
+        // the picture belongs to what is heard now, not to what the worklet just handed over
+        let late = (s.latency.unwrap_or(0.0) * s.ctx.sample_rate() as f64) as u64;
+        s.heard = s.heard.max(Self::estimate(&s).saturating_sub(late));
+        Some(s.heard)
     }
 }
