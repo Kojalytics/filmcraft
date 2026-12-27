@@ -307,6 +307,18 @@ fn migrate_legacy_effects(root: &mut DockNode) {
     }
 }
 
+/// A phone held upright (the browser version): the picture on top, the timeline below it, every
+/// other panel a tab beside the picture.
+pub fn phone() -> DockNode {
+    use PanelKind::*;
+    use SplitSize::*;
+    vsplit(
+        Ratio(0.45),
+        tabs(&[Program, Project, EffectControls, Properties, Effects, Source, Text], 0),
+        hsplit(FixedA(64.0), tabs(&[Tools], 0), tabs(&[Timeline], 0)),
+    )
+}
+
 /// The default layout of a named workspace.
 pub fn workspace(name: &str) -> DockNode {
     use PanelKind::*;

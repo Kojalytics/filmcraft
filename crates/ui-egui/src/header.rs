@@ -65,6 +65,10 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
         crate::menus::menu_bar(app, &mut mu);
         left_end = mu.min_rect().max.x;
     }
+    // A phone: only the tabs and the menus have room.
+    if rect.width() < 900.0 {
+        return;
+    }
     // Document title, centred
     let title = if app.session.is_dirty() { tlf!("{name} - Edited", name = app.session.project.name) } else { app.session.project.name.clone() };
     // Right cluster: icons at ~38 pt pitch, then workspace name in caps.

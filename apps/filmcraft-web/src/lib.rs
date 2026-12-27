@@ -89,6 +89,14 @@ pub struct WebApp {
     pub autosave: recovery::Autosave,
 }
 
+/// A phone held upright: too narrow for the panels beside each other.
+fn phone_upright() -> bool {
+    let Some(w) = web_sys::window() else { return false };
+    let px = |v: Result<wasm_bindgen::JsValue, wasm_bindgen::JsValue>| v.ok().and_then(|v| v.as_f64()).unwrap_or(1e4);
+    let (width, height) = (px(w.inner_width()), px(w.inner_height()));
+    width < 600.0 && height > width
+}
+
 /// Phones: the interface is laid out for a computer's screen, so it is drawn smaller there and fits
 /// (720 x 420 points at least, whichever way the phone is held).
 fn fit_small_screen(ctx: &egui::Context) {
@@ -205,6 +213,9 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
                     let _ = session.execute("file.openDemoProject", json!({}));
                 }
                 let mut app = FilmcraftApp::new(session);
+                if phone_upright() {
+                    app.ui.dock = filmcraft_ui_egui::dock::phone();
+                }
                 import::install_hooks(&mut app);
                 // Settings ▸ General ▸ Interface Language ▸ System Language (#218): the browser's languages.
                 app.hooks.system_languages =
