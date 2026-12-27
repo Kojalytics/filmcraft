@@ -9,12 +9,20 @@
 
 pub mod pool;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-use filmcraft_color::{ColorInfo, DecodeTable, Matrix, Range, linear_to_srgb_u8, normalize_c, normalize_y, srgb_u8_to_linear_table, to_linear, ycbcr_to_rgb};
+use filmcraft_color::{
+    ColorInfo, DecodeTable, Matrix, Range, Transfer, linear_to_srgb_u8, normalize_c, normalize_y, srgb_u8_to_linear_table, to_linear, ycbcr_to_rgb,
+};
 use filmcraft_time::Tick;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+
+/// 4096-entry table: encoded (0..1, quantised to 12 bits) → linear, made once per transfer.
+fn linear_table(t: Transfer) -> &'static [f32] {
+    static TABLES: [OnceLock<Vec<f32>>; 5] = [const { OnceLock::new() }; 5];
+    TABLES[t as usize].get_or_init(|| (0..4096).map(|i| to_linear(i as f32 / 4095.0, t)).collect())
+}
 
 /// Chroma subsampling of planar Y'CbCr.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -338,11 +346,14 @@ impl VideoFrame {
         }
         // Encoded (0..1, quantised to 12 bits) → linear lookup for this frame's transfer.
         let info = self.color;
-        let lin: Vec<f32> = if decode.is_some() { Vec::new() } else { (0..4096).map(|i| to_linear(i as f32 / 4095.0, info.transfer)).collect() };
+        let lin: &[f32] = if decode.is_some() { &[] } else { linear_table(info.transfer) };
         let q = |v: f32| match decode {
             Some(t) => t.lookup(v),
             None => lin[(v.clamp(0.0, 1.0) * 4095.0 + 0.5) as usize],
         };
+        if cfg!(target_arch = "wasm32") && self.box_average_yuv8(n, &q, r, out) {
+            return;
+        }
         let inv = 1.0 / (n * n) as f32;
         match &self.data {
             PixelData::RgbaF32(d) => {
@@ -469,6 +480,52 @@ impl VideoFrame {
                 });
             }
         }
+    }
+
+    /// [`VideoFrame::convert_region`] of an opaque 8-bit YUV picture for the browser build, which has
+    /// one thread for everything: average the `n`×`n` box in code values and convert the average,
+    /// instead of converting every source pixel. Only differs from the exact picture at hard edges.
+    /// `false` (and nothing written) for pictures it does not handle.
+    fn box_average_yuv8(&self, n: usize, q: &impl Fn(f32) -> f32, r: Region, out: &mut [f32]) -> bool {
+        let PixelData::Yuv8 { planes, chroma, alpha: None } = &self.data else { return false };
+        let (w, h) = (self.width as usize, self.height as usize);
+        let (sx, sy) = chroma.shifts();
+        let (cw, ch) = (w.div_ceil(1 << sx), h.div_ceil(1 << sy));
+        if n < 2 || (r.x + r.w) * n > w || (r.y + r.h) * n > h || planes[0].len() < w * h || planes[1..].iter().any(|p| p.len() < cw * ch) {
+            return false;
+        }
+        let info = self.color;
+        // the normalisations are linear, so they apply to a mean as they do to a code value
+        let (y0, y1) = (normalize_y(0, 8, info.range), normalize_y(1, 8, info.range) - normalize_y(0, 8, info.range));
+        let (c0, c1) = (normalize_c(0, 8, info.range), normalize_c(1, 8, info.range) - normalize_c(0, 8, info.range));
+        let (kr, kb) = info.matrix.kr_kb();
+        let kg = 1.0 - kr - kb;
+        let (cr_r, cb_b) = (2.0 * (1.0 - kr), 2.0 * (1.0 - kb));
+        let (cr_g, cb_g) = (cr_r * kr / kg, cb_b * kb / kg);
+        // how many of the `n` pixels from `from` on fall on chroma sample `c`
+        let share = |c: usize, from: usize, shift: u32| ((from + n).min((c + 1) << shift) - from.max(c << shift)) as u32;
+        let mean = 1.0 / (n * n) as f32;
+        for (ry, row) in out.chunks_exact_mut(r.w * 4).enumerate() {
+            let y = (r.y + ry) * n;
+            for (rx, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let x = (r.x + rx) * n;
+                let luma: u32 = (y..y + n).map(|y| planes[0][y * w + x..][..n].iter().map(|v| u32::from(*v)).sum::<u32>()).sum();
+                let (mut cb, mut cr) = (0u32, 0u32);
+                for cy in y >> sy..=(y + n - 1) >> sy {
+                    let wy = share(cy, y, sy);
+                    for cx in x >> sx..=(x + n - 1) >> sx {
+                        let weight = wy * share(cx, x, sx);
+                        cb += weight * u32::from(planes[1][cy * cw + cx]);
+                        cr += weight * u32::from(planes[2][cy * cw + cx]);
+                    }
+                }
+                let yy = y0 + y1 * mean * luma as f32;
+                let u = c0 + c1 * mean * cb as f32;
+                let v = c0 + c1 * mean * cr as f32;
+                *px = [q(yy + cr_r * v), q(yy - cr_g * v - cb_g * u), q(yy + cb_b * u), 1.0];
+            }
+        }
+        true
     }
 
     /// Where the picture is not transparent: the smallest rectangle of the `n`×`n`-decimated
@@ -711,6 +768,43 @@ fn rotate_chroma<T: Copy + Default + Send + Sync>(planes: &[Arc<Vec<T>>; 3], chr
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn averaging_before_the_conversion_looks_like_averaging_after_it() {
+        // a smooth 96x64 picture with some noise, in every chroma layout
+        let (w, h) = (96usize, 64usize);
+        for chroma in [Chroma::C420, Chroma::C422, Chroma::C444] {
+            let (sx, sy) = chroma.shifts();
+            let (cw, ch) = (w.div_ceil(1 << sx), h.div_ceil(1 << sy));
+            let plane = |w: usize, h: usize, a: usize, b: usize| {
+                Arc::new((0..w * h).map(|i| (60 + (i % w) * a / w + (i / w) * b / h + i * 7 % 5) as u8).collect::<Vec<_>>())
+            };
+            let f = VideoFrame {
+                width: w as u32,
+                height: h as u32,
+                data: PixelData::Yuv8 { planes: [plane(w, h, 90, 60), plane(cw, ch, 80, 50), plane(cw, ch, 40, 90)], chroma, alpha: None },
+                ..VideoFrame::rgba8(1, 1, vec![0; 4])
+            };
+            let lin = linear_table(f.color.transfer);
+            let q = |v: f32| lin[(v.clamp(0.0, 1.0) * 4095.0 + 0.5) as usize];
+            for n in [2, 3, 4, 5] {
+                let (ow, oh, exact) = f.to_linear_f32_decimated(n);
+                let mut fast = vec![0f32; ow * oh * 4];
+                assert!(f.box_average_yuv8(n, &q, Region { x: 0, y: 0, w: ow, h: oh }, &mut fast));
+                let worst = exact.iter().zip(&fast).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+                assert!(worst < 0.02, "{chroma:?} 1/{n}: {worst}");
+                // a part of the picture is the same as in the whole
+                let part = Region { x: 3, y: 2, w: 5, h: 4 };
+                let mut p = vec![0f32; part.w * part.h * 4];
+                assert!(f.box_average_yuv8(n, &q, part, &mut p));
+                for y in 0..part.h {
+                    let at = ((part.y + y) * ow + part.x) * 4;
+                    assert_eq!(p[y * part.w * 4..][..part.w * 4], fast[at..at + part.w * 4]);
+                }
+            }
+            assert!(!f.box_average_yuv8(1, &q, Region { x: 0, y: 0, w, h }, &mut vec![0f32; w * h * 4]), "full size stays exact");
+        }
+    }
 
     #[test]
     fn cropping_cuts_every_plane_at_the_same_place() {

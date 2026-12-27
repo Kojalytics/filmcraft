@@ -143,3 +143,15 @@ cargo xtask web --serve 8765 &
 ffmpeg -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac target/web/dist/web-test.mp4
 node apps/filmcraft-web/tests/smoke.mjs --url http://127.0.0.1:8765/ --media web-test.mp4 --out target/web/smoke
 ```
+
+## Playback on slow devices
+
+Without WebGPU every preview frame is composited on the one thread the page has. Three things keep
+the picture moving with the sound there:
+
+- `frames::realtime_scale`: when frames cost more than half of real time, the Program monitor plays
+  at a smaller preview scale (never below 3/16). It goes back up with the next play, and a paused
+  picture always has the chosen resolution. `perf.stats` reports it as `playback.loweredScale`.
+- `FrameServer::default_workers` is 1, so `playback_plan` drops frames evenly for one thread.
+- `VideoFrame::box_average_yuv8`: a decimated 8-bit picture is averaged first and converted to
+  linear light once per output pixel.
