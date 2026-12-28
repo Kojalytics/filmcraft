@@ -1,4 +1,4 @@
-//! VideoToolbox (macOS) hardware H.264 / HEVC decoding.
+//! VideoToolbox (macOS, iOS) hardware H.264 / HEVC decoding.
 //!
 //! The only module of the workspace with `unsafe` code besides the other FFI modules of this crate
 //! (docs/adr/0001-platform-ffi.md). Rules: every `unsafe` block has a `// SAFETY:` comment; no
@@ -23,7 +23,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use filmcraft_codecs::hw::{NalCodec, NalStreamInfo};
 use filmcraft_codecs::{CodecError, DecodedFrame, Result, VideoDecoder};
 use filmcraft_frame::{Chroma, PixelData, VideoFrame, pool};
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+#[cfg(target_os = "macos")]
+use objc2_core_foundation::CFBoolean;
+use objc2_core_foundation::{CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_media::{
     CMBlockBuffer, CMFormatDescription, CMSampleBuffer, CMSampleTimingInfo, CMTime, CMTimeFlags, CMVideoFormatDescriptionCreateFromH264ParameterSets,
     CMVideoFormatDescriptionCreateFromHEVCParameterSets, kCMBlockBufferAssureMemoryNowFlag,
@@ -31,12 +33,11 @@ use objc2_core_media::{
 use objc2_core_video::{
     CVImageBuffer, CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferGetHeight, CVPixelBufferGetHeightOfPlane,
     CVPixelBufferGetPixelFormatType, CVPixelBufferGetPlaneCount, CVPixelBufferGetWidth, CVPixelBufferGetWidthOfPlane, CVPixelBufferLockBaseAddress,
-    CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelBufferPixelFormatTypeKey,
+    CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelBufferHeightKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
 };
-use objc2_video_toolbox::{
-    VTDecodeFrameFlags, VTDecodeInfoFlags, VTDecompressionOutputCallbackRecord, VTDecompressionSession,
-    kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder,
-};
+#[cfg(target_os = "macos")]
+use objc2_video_toolbox::kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder;
+use objc2_video_toolbox::{VTDecodeFrameFlags, VTDecodeInfoFlags, VTDecompressionOutputCallbackRecord, VTDecompressionSession};
 
 /// `CVPixelBuffer` formats we ask VideoToolbox for: biplanar Y + interleaved CbCr, 8-bit or
 /// 10-bit in the high bits of 16-bit words.
@@ -56,6 +57,8 @@ struct Layout {
     /// Coded size and output rectangle (luma samples).
     coded: (u32, u32),
     crop: (u32, u32, u32, u32),
+    /// The size VideoToolbox scales the picture to ([`filmcraft_codecs::hw::set_decode_limit`]).
+    scaled: Option<(u32, u32)>,
     chroma: Chroma,
     /// Significant bits per sample (8 = `Yuv8`).
     bits: u32,
@@ -192,7 +195,10 @@ fn copy_out(pb: &CVImageBuffer, l: &Layout) -> std::result::Result<VideoFrame, S
         return Err(format!("unexpected decoded pixel format {fmt:#x}"));
     }
     let (bw, bh) = (CVPixelBufferGetWidth(pb) as u32, CVPixelBufferGetHeight(pb) as u32);
-    let (cx, cy, w, h) = l.crop;
+    let (cx, cy, w, h) = match l.scaled {
+        Some((w, h)) => (0, 0, w, h),
+        None => l.crop,
+    };
     // VideoToolbox outputs the cropped picture; a buffer of the coded size is cropped here.
     let (ox, oy) = if (bw, bh) == (w, h) {
         (0, 0)
@@ -272,19 +278,34 @@ fn layout(info: &NalStreamInfo) -> std::result::Result<Layout, String> {
     if w == 0 || h == 0 || w > 8192 || h > 8192 || cx.saturating_add(w) > info.coded.0 || cy.saturating_add(h) > info.coded.1 {
         return Err(format!("picture size {w}x{h}"));
     }
-    Ok(Layout { pixel_format, coded: info.coded, crop: info.crop, chroma, bits: info.bit_depth_luma, color: info.color, par: info.par })
+    let scaled = filmcraft_codecs::hw::limited_size(w, h);
+    Ok(Layout { pixel_format, coded: info.coded, crop: info.crop, scaled, chroma, bits: info.bit_depth_luma, color: info.color, par: info.par })
 }
 
 impl Session {
     fn new(info: &NalStreamInfo, layout: Layout) -> std::result::Result<Session, String> {
         let format = format_description(info)?;
-        // SAFETY: reading an immutable framework constant.
-        let key: &CFString = unsafe { kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder };
-        let spec = CFDictionary::<CFString, CFType>::from_slices(&[key], &[CFBoolean::new(true).as_ref()]);
+        #[cfg(target_os = "macos")]
+        let spec = {
+            // SAFETY: reading an immutable framework constant.
+            let key: &CFString = unsafe { kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder };
+            CFDictionary::<CFString, CFType>::from_slices(&[key], &[CFBoolean::new(true).as_ref()])
+        };
+        // Every iPhone and iPad has the hardware; the simulator, which has not, still gets the
+        // system's own decoder, much faster than ours.
+        #[cfg(not(target_os = "macos"))]
+        let spec = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
         let pf = CFNumber::new_i32(layout.pixel_format as i32);
-        // SAFETY: reading an immutable framework constant.
-        let pf_key: &CFString = unsafe { kCVPixelBufferPixelFormatTypeKey };
-        let attrs = CFDictionary::<CFString, CFType>::from_slices(&[pf_key], &[pf.as_ref()]);
+        // SAFETY: reading immutable framework constants.
+        let (pf_key, w_key, h_key): (&CFString, &CFString, &CFString) =
+            unsafe { (kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey, kCVPixelBufferHeightKey) };
+        let attrs = match layout.scaled {
+            Some((w, h)) => {
+                let (w, h) = (CFNumber::new_i32(w as i32), CFNumber::new_i32(h as i32));
+                CFDictionary::<CFString, CFType>::from_slices(&[pf_key, w_key, h_key], &[pf.as_ref(), w.as_ref(), h.as_ref()])
+            }
+            None => CFDictionary::<CFString, CFType>::from_slices(&[pf_key], &[pf.as_ref()]),
+        };
         let shared = Box::new(Shared { layout, out: Mutex::new(Vec::new()) });
         let record = VTDecompressionOutputCallbackRecord {
             decompressionOutputCallback: Some(output_callback),
@@ -438,7 +459,7 @@ impl VtDecoder {
     /// hardware decoder, session creation failed).
     pub fn new(info: NalStreamInfo) -> std::result::Result<Self, String> {
         let layout = layout(&info)?;
-        if !hardware_available(info.codec) {
+        if cfg!(target_os = "macos") && !hardware_available(info.codec) {
             return Err("no hardware decoder".into());
         }
         // Create the session now so unsupported streams are declined up front.

@@ -159,6 +159,7 @@ pub fn render_caption(c: &Caption, style: &CaptionStyle, w: usize, h: usize) -> 
     let oh = (by1 - by0).max(1.0) as usize;
     let mut cover = vec![0.0f32; ow * oh];
     let mut bg = vec![0.0f32; ow * oh];
+    let mut placed = Vec::with_capacity(lines.len());
     for (i, line) in lines.iter().enumerate() {
         let lt = top + lh * i as f32;
         if style.background && style.background_color[3] > 0 {
@@ -176,8 +177,10 @@ pub fn render_caption(c: &Caption, style: &CaptionStyle, w: usize, h: usize) -> 
         let baseline = lt + (lh - (asc + desc)) / 2.0 + asc;
         let l = layout(line, &ts, &ParagraphStyle::default());
         let mut m = filmcraft_text::Mask { w: ow, h: oh, a: std::mem::take(&mut cover) };
-        render::draw(&l, &render::at(xs[i], baseline.round()), &mut m, (ox, oy));
+        let at = render::at(xs[i], baseline.round());
+        render::draw(&l, &at, &mut m, (ox, oy));
         cover = m.a;
+        placed.push((l, at));
     }
     let stroke = if outline > 0.0 { dilate(&cover, ow, oh, outline) } else { Vec::new() };
     let (tc, bc, oc) = (lin(style.color), lin(style.background_color), lin(style.outline_color));
@@ -197,6 +200,9 @@ pub fn render_caption(c: &Caption, style: &CaptionStyle, w: usize, h: usize) -> 
         }
         over(&mut p, tc, cover[j]);
         out[j * 4..j * 4 + 4].copy_from_slice(&p);
+    }
+    for (l, at) in &placed {
+        filmcraft_text::emoji::paint(l, at, &mut out, ow, oh, (ox, oy));
     }
     Some(Overlay { x: ox, y: oy, w: ow, h: oh, px: out })
 }

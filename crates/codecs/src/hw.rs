@@ -30,6 +30,27 @@ pub fn hardware_decoding() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
+static DECODE_LIMIT: AtomicU64 = AtomicU64::new(0);
+
+/// The longest side, in pixels, hardware decoders made from now on give their pictures (0, the
+/// default: the video's own size). For previews on small devices: the decoder's scaler costs
+/// next to nothing, and a small picture saves the memory and time of a large one. Decoders that
+/// cannot scale ignore it, and so does every decoder already made.
+pub fn set_decode_limit(side: u32) {
+    DECODE_LIMIT.store(side.into(), Ordering::Relaxed);
+}
+
+/// The size a `w`×`h` picture is scaled to under [`set_decode_limit`], even as 4:2:0 needs it;
+/// `None` when it stays as it is.
+pub fn limited_size(w: u32, h: u32) -> Option<(u32, u32)> {
+    let (limit, long) = (DECODE_LIMIT.load(Ordering::Relaxed), u64::from(w.max(h)));
+    if limit == 0 || long <= limit {
+        return None;
+    }
+    let side = |v: u32| (((u64::from(v) * limit + long) / (2 * long)).max(1) * 2) as u32;
+    Some((side(w), side(h)))
+}
+
 static BACKEND: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
 
 /// Record the OS decoder backend `filmcraft_platform::register` put in front of our decoders

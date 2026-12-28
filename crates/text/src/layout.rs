@@ -398,7 +398,7 @@ fn paragraph(text: &str, base: usize, sty: &Styles, para: &ParagraphStyle) -> Ve
     let pinfo = &bidi.paragraphs[0];
     let base_rtl = pinfo.level.is_rtl();
     // per char: (byte, char, shaped char), face, level, small, style
-    let chars: Vec<(usize, char, char, FaceId, bool, bool, usize)> = text
+    let mut chars: Vec<(usize, char, char, FaceId, bool, bool, usize)> = text
         .char_indices()
         .map(|(b, c)| {
             let si = sty.at(base + b);
@@ -413,6 +413,16 @@ fn paragraph(text: &str, base: usize, sty: &Styles, para: &ParagraphStyle) -> Ve
             (b, c, sc, face, bidi.levels[b].is_rtl(), small, si)
         })
         .collect();
+    if let Some(emoji) = crate::emoji::face() {
+        let font = fonts::face(emoji);
+        for i in 0..chars.len() {
+            let (c, next) = (chars[i].2, chars.get(i + 1).map(|n| n.2));
+            let joined = i > 0 && chars[i - 1].3 == emoji && crate::emoji::joins(c);
+            if joined || (crate::emoji::is_emoji(c, next) && font.has_char(c)) {
+                chars[i].3 = emoji;
+            }
+        }
+    }
     // items: runs of equal (face, rtl, small, style)
     let mut items: Vec<Item> = Vec::new();
     let mut i = 0;

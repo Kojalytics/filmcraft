@@ -1,4 +1,4 @@
-//! VideoToolbox (macOS) hardware H.264 and HEVC encoding.
+//! VideoToolbox (macOS, iOS) hardware H.264 and HEVC encoding.
 //!
 //! An FFI module of this crate (docs/adr/0001-platform-ffi.md): every `unsafe` block has a
 //! `// SAFETY:` comment, no panic may unwind into VideoToolbox (the output callback runs under
@@ -37,13 +37,16 @@ use objc2_core_video::{
     kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
 };
 use objc2_video_toolbox::{
-    VTCompressionSession, VTEncodeInfoFlags, VTSessionCopyProperty, VTSessionSetProperty, kVTCompressionPropertyKey_AllowFrameReordering,
-    kVTCompressionPropertyKey_AllowOpenGOP, kVTCompressionPropertyKey_AverageBitRate, kVTCompressionPropertyKey_ColorPrimaries,
-    kVTCompressionPropertyKey_DataRateLimits, kVTCompressionPropertyKey_ExpectedFrameRate, kVTCompressionPropertyKey_MaxKeyFrameInterval,
-    kVTCompressionPropertyKey_ProfileLevel, kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_TransferFunction,
-    kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder, kVTCompressionPropertyKey_YCbCrMatrix, kVTProfileLevel_H264_Baseline_AutoLevel,
-    kVTProfileLevel_H264_High_AutoLevel, kVTProfileLevel_H264_Main_AutoLevel, kVTProfileLevel_HEVC_Main_AutoLevel,
-    kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
+    VTCompressionSession, VTEncodeInfoFlags, VTSessionSetProperty, kVTCompressionPropertyKey_AllowFrameReordering, kVTCompressionPropertyKey_AllowOpenGOP,
+    kVTCompressionPropertyKey_AverageBitRate, kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_DataRateLimits,
+    kVTCompressionPropertyKey_ExpectedFrameRate, kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
+    kVTCompressionPropertyKey_RealTime, kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
+    kVTProfileLevel_H264_Baseline_AutoLevel, kVTProfileLevel_H264_High_AutoLevel, kVTProfileLevel_H264_Main_AutoLevel, kVTProfileLevel_HEVC_Main_AutoLevel,
+};
+// (iOS has them from 17.4 on, and there every encoder is the hardware's)
+#[cfg(target_os = "macos")]
+use objc2_video_toolbox::{
+    VTSessionCopyProperty, kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder, kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
 };
 
 /// The pixel format of the buffers we hand over: biplanar Y + interleaved CbCr, video range.
@@ -470,9 +473,14 @@ impl VtEncoder {
         let codec = config.profile.codec();
         let shared = Box::new(Shared { codec, timescale: i64::from(config.timescale), out: Mutex::new(Vec::new()), params: Mutex::new(None) });
 
-        // SAFETY: reading immutable framework constants.
-        let require_key: &CFString = unsafe { kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder };
-        let spec = CFDictionary::<CFString, CFType>::from_slices(&[require_key], &[CFBoolean::new(true).as_ref()]);
+        #[cfg(target_os = "macos")]
+        let spec = {
+            // SAFETY: reading an immutable framework constant.
+            let require_key: &CFString = unsafe { kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder };
+            CFDictionary::<CFString, CFType>::from_slices(&[require_key], &[CFBoolean::new(true).as_ref()])
+        };
+        #[cfg(not(target_os = "macos"))]
+        let spec = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
 
         let (pf, cw, ch) = (CFNumber::new_i32(NV12_VIDEO as i32), CFNumber::new_i32(w as i32), CFNumber::new_i32(h as i32));
         let io = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
@@ -591,6 +599,7 @@ impl VtEncoder {
     /// Whether VideoToolbox says this session runs on a hardware encoder. The session is created
     /// with one required, so it should always hold; asking (and testing it) means a requirement
     /// dropped by accident could never turn into a silent software encode.
+    #[cfg(target_os = "macos")]
     pub fn uses_hardware(&self) -> bool {
         // SAFETY: reading an immutable framework constant.
         let key: &CFString = unsafe { kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder };
@@ -602,6 +611,12 @@ impl VtEncoder {
         // SAFETY: a copied property is returned retained (+1); `CFRetained` takes that reference over.
         let value = unsafe { CFRetained::from_raw(value) };
         value.downcast_ref::<CFBoolean>().is_some_and(CFBoolean::as_bool)
+    }
+
+    /// iOS has hardware encoders only (and says so from 17.4 on).
+    #[cfg(not(target_os = "macos"))]
+    pub fn uses_hardware(&self) -> bool {
+        true
     }
 
     /// The configuration this encoder was created with.

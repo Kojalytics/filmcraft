@@ -259,6 +259,30 @@ const HARD_DECODERS: usize = 8;
 /// nobody was looking at.
 pub const FRAME_BUDGET: usize = 1 << 30;
 
+/// What the caches keep, for devices with less memory than a computer.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameMemory {
+    /// Bytes of decoded frames one source keeps.
+    pub source: usize,
+    /// Frames one source keeps even when they are more than that.
+    pub frames: usize,
+    /// Bytes all sources keep together before idle ones give theirs up.
+    pub all: usize,
+    /// Decoders that stay ready for idle sources.
+    pub decoders: usize,
+}
+
+static MEMORY: std::sync::OnceLock<FrameMemory> = std::sync::OnceLock::new();
+
+/// Sets what the caches keep. Counts from the first call, before any file is opened.
+pub fn set_frame_memory(m: FrameMemory) {
+    let _ = MEMORY.set(m);
+}
+
+fn memory() -> FrameMemory {
+    MEMORY.get().copied().unwrap_or(FrameMemory { source: 384 << 20, frames: MIN_FRAMES, all: FRAME_BUDGET, decoders: MAX_LIVE_DECODERS })
+}
+
 /// What the caches of a process share: the cap on live decoders and the frame budget.
 struct Pool {
     caches: Mutex<Vec<Weak<Shared>>>,
@@ -322,7 +346,11 @@ impl Pool {
     /// The pool of every cache in the process.
     fn global() -> Arc<Pool> {
         static POOL: std::sync::OnceLock<Arc<Pool>> = std::sync::OnceLock::new();
-        POOL.get_or_init(|| Arc::new(Pool::new(MAX_LIVE_DECODERS, IDLE, FRAME_BUDGET).tiered(RECENT, HARD_DECODERS))).clone()
+        POOL.get_or_init(|| {
+            let m = memory();
+            Arc::new(Pool::new(m.decoders, IDLE, m.all).tiered(RECENT, HARD_DECODERS.min(2 * m.decoders)))
+        })
+        .clone()
     }
 
     fn register(&self, c: &Arc<Shared>) {
@@ -429,6 +457,7 @@ pub struct GopCache {
     rotation: u8,
     /// The container's clean aperture, cut from every frame before the rotation.
     crop: Option<Region>,
+    stored: Option<(u32, u32)>,
     budget: usize,
 }
 
@@ -519,7 +548,7 @@ impl GopCache {
             pool: pool.clone(),
         });
         pool.register(&shared);
-        Self { shared, explicit_color, rotation: 0, crop: None, budget: 384 << 20 }
+        Self { shared, explicit_color, rotation: 0, crop: None, stored: None, budget: memory().source }
     }
 
     /// Turn every decoded frame clockwise by `quarter_turns` × 90° (the container's display
@@ -536,6 +565,12 @@ impl GopCache {
         self
     }
 
+    /// The stored picture's size, which the region of [`Self::with_crop`] refers to.
+    pub fn with_stored_size(mut self, size: Option<(u32, u32)>) -> Self {
+        self.stored = size;
+        self
+    }
+
     /// Colour signalled by the container wins over the bitstream's (YUV frames only); the
     /// container's clean aperture and then its display rotation are applied.
     fn finish(&self, mut f: VideoFrame) -> VideoFrame {
@@ -544,7 +579,13 @@ impl GopCache {
         {
             f.color = c;
         }
-        if let Some(r) = self.crop {
+        if let Some(mut r) = self.crop {
+            // a decoder that scales its pictures: so does the part to keep
+            if let Some((w, h)) = self.stored.filter(|&(w, h)| (w, h) != (f.width, f.height) && w > 0 && h > 0) {
+                let (fw, fh) = (f.width as usize, f.height as usize);
+                let (w, h) = (w as usize, h as usize);
+                r = Region { x: r.x * fw / w, y: r.y * fh / h, w: (r.w * fw / w).max(1), h: (r.h * fh / h).max(1) };
+            }
             f = f.cropped(r);
         }
         if self.rotation != 0 { f.rotated(self.rotation) } else { f }
@@ -563,7 +604,7 @@ impl GopCache {
         } else {
             st.drafts.remove(&pts);
         }
-        let budget = self.budget.max(MIN_FRAMES * f.byte_size());
+        let budget = self.budget.max(memory().frames * f.byte_size());
         let before = st.bytes;
         st.bytes += f.byte_size();
         if let Some(old) = st.frames.insert(pts, Arc::new(f)) {

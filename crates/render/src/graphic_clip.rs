@@ -428,6 +428,9 @@ pub fn raster_layer(spec: &LayerSpec, m: &Xform, cw: usize, ch: usize) -> Option
             over_mask(&mut px, sm, premul_linear(*c));
         }
     }
+    if let Some(l) = &text {
+        filmcraft_text::emoji::paint(l, m, &mut px, w, h, (x0, y0));
+    }
     let op = spec.transform.opacity;
     if op < 1.0 {
         px.iter_mut().for_each(|v| *v *= op);

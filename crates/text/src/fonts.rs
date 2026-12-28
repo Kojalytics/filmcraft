@@ -93,6 +93,9 @@ impl DirectorySource {
             if let Some(h) = &home {
                 dirs.push(h.join("Library/Fonts"));
             }
+        } else if cfg!(target_os = "ios") {
+            // apps may read these, and there is no user font folder
+            dirs.push(PathBuf::from("/System/Library/Fonts"));
         } else if cfg!(windows) {
             let win = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
             dirs.push(win.join("Fonts"));
@@ -332,6 +335,18 @@ pub fn add_font_data(data: Vec<u8>) -> Vec<FaceId> {
     names.into_iter().map(|n| push(&mut d, info_from(n, FaceData::Shared(data.clone()), "user"))).collect()
 }
 
+/// Register a font that stays in memory as it is: a mapped file, whose pages the system loads when
+/// they are read and drops again. Returns its first face.
+pub fn add_static_font(data: &'static [u8]) -> Option<FaceId> {
+    let names = read_faces_bytes(data);
+    let mut d = db().write().unwrap_or_else(|e| e.into_inner());
+    let ids: Vec<FaceId> = names.into_iter().map(|n| push(&mut d, info_from(n, FaceData::Static(data), "system"))).collect();
+    let first = ids.first().copied()?;
+    // counts as loaded: the search for a face that has a sign looks at it
+    d.faces.get(first)?.bytes();
+    Some(first)
+}
+
 /// Scan the system font folders once (native only; a no-op on wasm). Returns the number of faces
 /// added by this call.
 pub fn scan_system() -> usize {
@@ -487,6 +502,16 @@ pub fn fallback_for(c: char, prefer: FaceId) -> FaceId {
             return f.id;
         }
     }
+    // A phone's text comes in every script, and there is no font folder to add to: the first of
+    // the system's faces that has the character (looked up once each).
+    #[cfg(target_os = "ios")]
+    {
+        static FOUND: std::sync::Mutex<std::collections::BTreeMap<char, FaceId>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+        let mut found = FOUND.lock().unwrap_or_else(|e| e.into_inner());
+        scan_system();
+        return *found.entry(c).or_insert_with(|| all_faces().iter().find(|f| f.covers_text(c.encode_utf8(&mut [0; 4]))).map_or(prefer, |f| f.id));
+    }
+    #[cfg(not(target_os = "ios"))]
     prefer
 }
 
